@@ -198,6 +198,25 @@ fp002:
 person who keeps standing in front of the module is recognized - and beeped
 at - again every 8 s.
 
+## 3D-printed enclosure (optional)
+
+The [`enclosure/`](enclosure/) folder holds a wall-mounted box for an
+ESP32-DevKitC V4 (wired with Dupont cables) with the FP002 module in the front
+panel. Outer size approx. 50 × 94 × 30 mm.
+
+| File | What it is |
+|---|---|
+| `krabicka_telo.stl` / `.step` | Body (shell) — front panel with the Ø32.4 mm opening for the FP002, USB-C opening in the bottom wall |
+| `krabicka_veko.stl` / `.step` | Lid — mounts to the wall, carries the ESP32 holder rails |
+| `krabicka_parametricky.py` | Parametric [CadQuery](https://cadquery.readthedocs.io/) source (all dimensions in mm at the top of the file) |
+
+Notes:
+- Lid to wall: 2 × screw Ø4.5 mm holes with countersink on the inside.
+- Body to lid: 4 × M3 screws (horizontal, from the top and bottom), self-tapping into Ø2.6 mm holes in the lid tabs.
+- The ESP32 sits on the lid upside down, pins with Dupont cables toward the lid; the USB-C end points down to the opening in the bottom wall.
+- Printed in PLA/PETG; STL files are oriented as modelled, rotate as needed in your slicer.
+- The STL files are a fixed export; to change dimensions, edit the parameters in the `.py` file and re-export with CadQuery.
+
 ## Installation
 
 Add this repo as an external component in your ESPHome YAML:
