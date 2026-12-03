@@ -85,7 +85,7 @@ ota:
 # block if you don't want a web server on the device.
 web_server:
   version: 3
-  js_url: "https://cdn.jsdelivr.net/gh/robertrebor/esphome-fp002@v1.3.0/web/fp002-ui.js"
+  js_url: "https://cdn.jsdelivr.net/gh/robertrebor/esphome-fp002@v1.3.1/web/fp002-ui.js"
   # Optional: require a login for the page (without it anyone on your network
   # can enroll/delete users there):
   # auth:
@@ -93,7 +93,7 @@ web_server:
   #   password: "********"
 
 external_components:
-  - source: github://robertrebor/esphome-fp002@v1.3.0
+  - source: github://robertrebor/esphome-fp002@v1.3.1
     components: [fp002]
 
 uart:
