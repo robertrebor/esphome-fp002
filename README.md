@@ -35,7 +35,7 @@ very welcome, that's the point of this thread.
 - Continuously re-issues a "verify" command in the background
   (`auto_verify`, on by default) so recognition just runs, no polling logic
   needed on your end.
-- On a match: a `binary_sensor` (face recognized true/false), a
+- On a match: a `binary_sensor` (face recognized, on for 2 s per recognition), a
   `text_sensor` with the recognized user's name, a `sensor` with their
   numeric id, plus `on_face_recognized` / `on_face_rejected` automation
   triggers - wire these to a relay/lock, a notification, whatever you need.
@@ -45,7 +45,7 @@ very welcome, that's the point of this thread.
   no vendor Windows tool required, no Developer Tools/Actions either: it's a
   handful of regular entities (a text box, some toggles, buttons) that show
   up on the device itself under **Settings -> Devices & Services -> ESPHome**,
-  right alongside its other sensors. Optional native HA services
+  right alongside its other sensors. Optional native HA actions
   (`esphome.<device>_add_user`, `..._delete_user`, `..._delete_all_users`)
   are also there if you'd rather drive this from an automation/script.
 - A `registered_user_ids` / `registered_user_count` sensor pair, auto
@@ -335,6 +335,17 @@ web_server:
   js_include: "fp002-ui.js"
 ```
 
+The web server has no login by default - anyone on your network who opens the
+page can enroll or delete users. To require a username and password, add:
+
+```yaml
+web_server:
+  # ...
+  auth:
+    username: admin
+    password: !secret web_password
+```
+
 It expects the entity names from `example.yaml`; if you rename entities,
 adjust the `ENTITIES` table at the top of the script. Entities you didn't
 configure are simply hidden.
@@ -380,7 +391,7 @@ ESPHome -> your device** (and on its device page), right next to
 ## Calling it from an automation or script (optional)
 
 If you'd rather trigger add/delete from an automation or script instead of
-clicking through entities, `example.yaml` also has an `api: services:`
+clicking through entities, `example.yaml` also has an `api: actions:`
 block exposing the same three actions under **Developer Tools -> Actions**:
 `esphome.<device>_add_user` (fields `user_name`, `admin`, `palm_vein`,
 `quick`), `esphome.<device>_delete_user` (`user_id`, `palm_vein`), and
@@ -478,6 +489,31 @@ Palm users are listed separately, in the optional **Registered Palm User
 Ids** / **Registered Palm User Count** entities (refreshed together with the
 face list after boot, enroll and delete); **Registered User Ids** / **Count**
 stay face-only.
+
+## Security notes
+
+- **Who can manage users.** Enroll and delete are available to anything that
+  can talk to the ESP32: the Home Assistant API (set an `api: encryption: key`),
+  the web page (add `web_server: auth:` or remove `web_server`), OTA (set an
+  `ota:` password) and the WiFi fallback access point (give `ap:` a password,
+  otherwise anyone in WiFi range can join it when your WiFi is down and open
+  the web page at 192.168.4.1). Someone who can enroll can add their own face
+  as an admin.
+- **The module link is not authenticated.** The ESP32 trusts whatever arrives
+  on its UART RX pin. Anyone who opens the box and replaces the module with
+  their own device can send a "recognized, admin" reply. If the result opens a
+  door, keep the relay/lock and the decision **inside** the protected area
+  (e.g. a Home Assistant automation or a second ESP32 behind the door), not in
+  the box mounted outside next to the module, and don't rely on the outdoor
+  box alone being screwed shut.
+- **`Face Recognized` is a pulse.** It turns on for 2 s on every recognition,
+  so each recognition (also of the same person) is a new off -> on change. For
+  a door, trigger on that change or use `on_face_recognized`, not on the
+  `Recognized User Name` text (it doesn't change when the same person comes
+  back).
+- **Web page script.** With `js_url` the browser loads `fp002-ui.js` from
+  jsDelivr (GitHub). `js_include` embeds it in the firmware instead, so the page
+  works without internet and doesn't depend on anything outside your network.
 
 ## Design notes / known unknowns
 

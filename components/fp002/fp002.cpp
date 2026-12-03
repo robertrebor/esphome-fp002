@@ -20,10 +20,20 @@ void Fp002Component::setup() {
 }
 
 void Fp002Component::loop() {
+  // Drop a half-received frame if the rest never came (lost bytes, noise). Only
+  // checked when nothing is waiting in the UART buffer, so a slow loop() doesn't
+  // cut a frame whose bytes are already there.
+  if (this->state_ != ParseState::WAIT_SYNC1 && !this->available() &&
+      millis() - this->last_byte_ms_ > FRAME_BYTE_TIMEOUT_MS) {
+    ESP_LOGW(TAG, "Incomplete frame (no bytes for %" PRIu32 " ms) - dropping it", FRAME_BYTE_TIMEOUT_MS);
+    this->state_ = ParseState::WAIT_SYNC1;
+  }
+
   while (this->available()) {
     uint8_t c;
     if (!this->read_byte(&c))
       break;
+    this->last_byte_ms_ = millis();
 
     switch (this->state_) {
       case ParseState::WAIT_SYNC1:
@@ -51,6 +61,11 @@ void Fp002Component::loop() {
 
       case ParseState::WAIT_SIZE_L:
         this->data_size_ |= c;
+        if (this->data_size_ > MAX_FRAME_DATA) {
+          ESP_LOGW(TAG, "Frame length %u is too long - not a valid frame, dropping it", this->data_size_);
+          this->state_ = ParseState::WAIT_SYNC1;
+          break;
+        }
         this->data_buf_.clear();
         this->data_buf_.reserve(this->data_size_);
         this->state_ = this->data_size_ > 0 ? ParseState::WAIT_DATA : ParseState::WAIT_CHECKSUM;
@@ -296,7 +311,7 @@ void Fp002Component::start_led_blinks_(uint8_t color, uint8_t count) {
 void Fp002Component::update_led_blinks_() {
   if (!this->led_blink_active_)
     return;
-  if (millis() < this->led_next_toggle_ms_)
+  if (static_cast<int32_t>(millis() - this->led_next_toggle_ms_) < 0)  // wrap-safe
     return;
 
   if (this->led_on_now_) {
@@ -318,6 +333,10 @@ void Fp002Component::update_led_blinks_() {
     this->led_on_now_ = true;
     this->led_next_toggle_ms_ = millis() + LED_BLINK_ON_MS;
   }
+}
+
+bool Fp002Component::reply_matches_(uint8_t mid) const {
+  return this->pending_cmd_ != Fp002PendingCmd::NONE && this->pending_reply_mid_ == mid;
 }
 
 bool Fp002Component::led_idle_() {
@@ -708,8 +727,14 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
                 user_name.c_str(), admin ? "yes" : "no", unlock_status);
 
 #ifdef USE_BINARY_SENSOR
-      if (this->face_recognized_binary_sensor_ != nullptr)
+      if (this->face_recognized_binary_sensor_ != nullptr) {
         this->face_recognized_binary_sensor_->publish_state(true);
+        // Pulse: back to off after a moment, so the next recognition (even of the
+        // same person) is a fresh off->on change that HA automations see.
+        this->set_timeout("face_recognized_off", FACE_RECOGNIZED_PULSE_MS, [this]() {
+          this->face_recognized_binary_sensor_->publish_state(false);
+        });
+      }
 #endif
 #ifdef USE_BINARY_SENSOR
       // Like the name/id sensors, this describes the last recognized user.
@@ -754,6 +779,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_ENROLL_SINGLE --------------------------------------------------------
   if (mid == MID_ENROLL_SINGLE) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGW(TAG, "Ignoring late MID_ENROLL_SINGLE reply (result=0x%02X)", result);
+      return;
+    }
     // Return data: user_id_heb(1), user_id_leb(1), face_direction/status(1).
     if (len >= 2) {
       uint16_t user_id = (static_cast<uint16_t>(data[0]) << 8) | data[1];
@@ -797,6 +826,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_ENROLL - one direction of the interactive 5-direction enroll ---------
   if (mid == MID_ENROLL) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGW(TAG, "Ignoring late MID_ENROLL reply (result=0x%02X)", result);
+      return;
+    }
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
 
@@ -844,6 +877,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_DELUSER (either face 0x20 or palm-vein 0x80) ------------------------
   if (mid == MID_DELUSER_FACE || mid == MID_DELUSER_PALM) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGW(TAG, "Ignoring late delete reply for user ID %u (result=0x%02X)", this->pending_delete_user_id_, result);
+      return;
+    }
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
 
@@ -863,6 +900,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_DELALL ---------------------------------------------------------------
   if (mid == MID_DELALL) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGW(TAG, "Ignoring late bulk delete reply (result=0x%02X)", result);
+      return;
+    }
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
 
@@ -881,6 +922,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_GET_ALL_USERID ---------------------------------------------------------
   if (mid == MID_GET_ALL_USERID) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGW(TAG, "Ignoring late user list reply (result=0x%02X)", result);
+      return;
+    }
     const bool palm = this->pending_cmd_ == Fp002PendingCmd::REFRESH_PALM_LIST;
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
@@ -929,6 +974,10 @@ void Fp002Component::handle_reply_(uint8_t mid, uint8_t result, const uint8_t *d
 
   // MID_RESET / MID_GETSTATUS / MID_GET_VERSION / MID_LED_CONTROL ------------
   if (mid == MID_RESET) {
+    if (!this->reply_matches_(mid)) {
+      ESP_LOGV(TAG, "Ignoring late MID_RESET reply (result=0x%02X)", result);
+      return;
+    }
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
     ESP_LOGD(TAG, "Module acknowledged reset (result=0x%02X)", result);

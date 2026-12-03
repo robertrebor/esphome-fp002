@@ -31,19 +31,23 @@ wifi:
   password: !secret wifi_password
 
 api:
-  services:
+  # Replace with your own key (32 random bytes, base64) - ESPHome Builder
+  # generates one for a new device, or see https://esphome.io/components/api
+  encryption:
+    key: "********************************************"
+  actions:
     # Optional: the same add/delete/delete-all actions as the device entities
     # further down, but callable from an automation/script or Developer Tools
     # -> Actions instead of clicking through the UI. If you only want the
     # entities (the more "user friendly" day-to-day way to manage users), you
-    # can delete this whole `api: services:` block - it's independent of them.
+    # can delete this whole `api: actions:` block - it's independent of them.
     #
     # By default this drives the module's interactive 5-direction enroll (better
     # accuracy - the module's LED is red while waiting for the face, blinks green
     # once per captured direction and goes off when the enroll ends). Set quick=true for a single-photo enroll
     # instead (faster, less robust). Palm vein always uses single-photo, quick or
     # not, since the module has no interactive mode for it.
-    - service: add_user
+    - action: add_user
       variables:
         user_name: string
         admin: bool
@@ -53,7 +57,7 @@ api:
         - lambda: |-
             id(fp002_module).enroll_user(user_name, admin, palm_vein, quick);
 
-    - service: delete_user
+    - action: delete_user
       variables:
         user_id: int
         palm_vein: bool
@@ -62,7 +66,7 @@ api:
             id(fp002_module).delete_user((uint16_t) user_id, palm_vein);
 
     # Careful - wipes every enrolled user. type: 0=all, 1=face only, 2=palm only, 3=general.
-    - service: delete_all_users
+    - action: delete_all_users
       variables:
         type: int
       then:
@@ -70,7 +74,8 @@ api:
             id(fp002_module).delete_all_users((uint8_t) type);
 
 ota:
-  platform: esphome
+  - platform: esphome
+    password: "********"   # replace with your own OTA password
 
 # Custom dashboard on http://<device-ip>/ (status, enrollment with live
 # progress, user management, event log) instead of the default ESPHome entity
@@ -81,6 +86,11 @@ ota:
 web_server:
   version: 3
   js_url: "https://cdn.jsdelivr.net/gh/robertrebor/esphome-fp002@v1.3.0/web/fp002-ui.js"
+  # Optional: require a login for the page (without it anyone on your network
+  # can enroll/delete users there):
+  # auth:
+  #   username: admin
+  #   password: "********"
 
 external_components:
   - source: github://robertrebor/esphome-fp002@v1.3.0
@@ -179,7 +189,7 @@ fp002:
 # this device (and on its device page/dashboard card) right alongside
 # Registered User Ids/Count above, same as any other entity - fill in the
 # text box, flip the toggles you need, press the button. This is the
-# recommended way to manage users day to day; the `api: services:` block
+# recommended way to manage users day to day; the `api: actions:` block
 # above is still there if you'd rather drive this from an automation/script.
 
 text:

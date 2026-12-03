@@ -218,6 +218,13 @@ class Fp002Component : public Component, public uart::UARTDevice {
   uint8_t frame_msg_id_{0};
   uint16_t data_size_{0};
   std::vector<uint8_t> data_buf_;
+  // Longest real frame is a few dozen bytes (user-id bitmap ~70 B); anything
+  // bigger is line noise that happened to contain the sync word.
+  static const uint16_t MAX_FRAME_DATA = 512;
+  // A frame arrives in one burst (~6 ms at 115200 baud); if bytes stop coming
+  // mid-frame for this long, the partial frame is dropped.
+  static const uint32_t FRAME_BYTE_TIMEOUT_MS = 100;
+  uint32_t last_byte_ms_{0};
 
   bool ready_{false};
 
@@ -251,6 +258,9 @@ class Fp002Component : public Component, public uart::UARTDevice {
   // module actually saw a face/palm during that verify (NID_FACE_STATE), so an
   // empty scene timing out every few seconds doesn't flood the log.
   bool verify_face_seen_{false};
+  // Face Recognized is a short pulse: on at recognition, back off after this
+  // long, so a repeated recognition of the same person is a new off->on change.
+  static const uint32_t FACE_RECOGNIZED_PULSE_MS = 2000;
   bool last_verify_matched_{false};
   uint16_t last_recognized_id_{0};
   uint8_t pending_delete_all_type_{0};
@@ -351,6 +361,9 @@ class Fp002Component : public Component, public uart::UARTDevice {
   void set_led_steady_(uint8_t color);
   /// True when no LED frame is waiting for its acknowledgement (or it timed out).
   bool led_idle_();
+  /// True when a REPLY with this mid answers the command we are waiting for
+  /// (a late reply to a command that already timed out is ignored).
+  bool reply_matches_(uint8_t mid) const;
 
 #ifdef USE_BINARY_SENSOR
   binary_sensor::BinarySensor *face_recognized_binary_sensor_{nullptr};
