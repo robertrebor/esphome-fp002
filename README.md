@@ -276,7 +276,7 @@ fp002:
   recognized_user_admin:
     name: "Recognized User Is Admin"  # binary_sensor, admin flag of the last recognized user
   module_ready:
-    name: "Module Ready"      # binary_sensor, on once the module answers over UART
+    name: "Module Ready"      # binary_sensor, on while the module answers over UART (off after 3 missed replies)
   enroll_status:
     name: "Enroll Status"     # text, e.g. "Step 3/5: face left", "Done: name (ID 5)", "Failed: timeout"
   enroll_progress:
@@ -296,7 +296,13 @@ person changes or comes back, not on every verify cycle while they keep
 standing in front of the module, and a rejection only when the module
 actually saw a face or palm - an empty scene timing out every few seconds is
 not logged. Other events: enrolled, enroll failed, deleted, delete failed,
-bulk delete, module ready / module restarted.
+bulk delete, module ready / module restarted / module not responding.
+
+`module_ready` goes off when the module stops answering (3 commands in a row
+without a reply - e.g. a loose UART wire or a hung module) and back on as soon
+as it answers again. When the module is idle (IR presence sensor mode) the
+ESP32 checks on it with a status request after 60 s without any message from
+it, so an unplugged module shows up within about a minute.
 
 ## Web dashboard
 

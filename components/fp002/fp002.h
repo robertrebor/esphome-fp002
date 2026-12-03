@@ -251,6 +251,15 @@ class Fp002Component : public Component, public uart::UARTDevice {
   // so we probe with MID_GETSTATUS until the module answers.
   uint32_t last_ready_probe_ms_{0};
 
+  // Module health: after MAX_MISSED_REPLIES commands in a row without any reply
+  // the module is treated as gone (module_ready off) until it answers again. When
+  // nothing has come from the module for KEEPALIVE_MS (idle, e.g. with the IR
+  // presence sensor), a MID_GETSTATUS checks that it's still there.
+  uint8_t missed_replies_{0};
+  uint32_t last_frame_ms_{0};
+  static const uint8_t MAX_MISSED_REPLIES = 3;
+  static const uint32_t KEEPALIVE_MS = 60000;
+
   // Event/status reporting (module_ready, enroll_status, enroll_progress,
   // last_event entities). A "recognized" event is only reported when the person
   // changes or comes back after a failed attempt, not on every verify cycle while
@@ -324,6 +333,8 @@ class Fp002Component : public Component, public uart::UARTDevice {
 
   /// Common "module is ready" handling for NID_READY and a successful status probe.
   void mark_ready_();
+  /// The module stopped answering: module_ready off, probe until it answers again.
+  void mark_not_ready_();
   /// Abort a background MID_VERIFY with MID_RESET (used when a queued command is waiting).
   void abort_verify_();
 

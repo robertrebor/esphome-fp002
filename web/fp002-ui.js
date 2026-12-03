@@ -150,6 +150,7 @@
     if ((m = text.match(/^Failed: (.*)$/))) return `Zlyhalo: ${reason(m[1])}`;
     if (text === "Module ready") return "Modul pripravený";
     if (text === "Module restarted") return "Modul sa reštartoval";
+    if (text === "Module not responding") return "Modul neodpovedá";
     if ((m = text.match(/^Recognized: (.*) \(ID (\d+)\)$/))) return `Rozpoznaný: ${m[1]} (ID ${m[2]})`;
     if ((m = text.match(/^Rejected: not recognized \((.*)\)$/))) return `Zamietnuté: nerozpoznaný (${reason(m[1])})`;
     if ((m = text.match(/^Enrolled: (.*) \(ID (\d+)\)$/))) return `Zaregistrovaný: ${m[1]} (ID ${m[2]})`;
@@ -332,7 +333,7 @@ padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .
     li.append(time, span);
     logText(span);
     if (/^(Recognized|Enrolled|Deleted|Module ready)/.test(text)) span.className = "t-ok";
-    else if (/(Rejected|failed|restarted)/i.test(text)) span.className = "t-bad";
+    else if (/(Rejected|failed|restarted|not responding)/i.test(text)) span.className = "t-bad";
     const log = $("fp-log");
     log.prepend(li);
     while (log.children.length > MAX_LOG) log.lastChild.remove();

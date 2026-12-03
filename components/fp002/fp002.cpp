@@ -103,6 +103,8 @@ void Fp002Component::loop() {
     ESP_LOGW(TAG, "Timed out waiting for a reply to command 0x%02X, giving up on it", timed_out_mid);
     this->pending_cmd_ = Fp002PendingCmd::NONE;
     this->last_command_done_ms_ = millis();
+    if (this->ready_ && ++this->missed_replies_ >= MAX_MISSED_REPLIES)
+      this->mark_not_ready_();
     // An enroll (single-frame or one step of an interactive enroll) that never got
     // a reply would otherwise leave interactive_enroll_active_ stuck true forever,
     // blocking auto_verify indefinitely - make sure it's reported as a failure.
@@ -127,6 +129,17 @@ void Fp002Component::loop() {
       millis() - this->last_ready_probe_ms_ > READY_PROBE_INTERVAL_MS) {
     this->last_ready_probe_ms_ = millis();
     ESP_LOGD(TAG, "No NID_READY seen yet, probing module with MID_GETSTATUS");
+    this->send_command_(MID_GETSTATUS, {}, Fp002PendingCmd::GET_STATUS, 1000);
+  }
+
+  // Keep-alive: nothing heard from the module for a while (idle) - check it's
+  // still there, so module_ready goes off when it's unplugged or hangs.
+  if (this->ready_ && this->pending_cmd_ == Fp002PendingCmd::NONE && !this->queued_.active &&
+      !this->interactive_enroll_active_ && !this->led_blink_active_ &&
+      millis() - this->last_frame_ms_ > KEEPALIVE_MS &&
+      millis() - this->last_ready_probe_ms_ > READY_PROBE_INTERVAL_MS) {
+    this->last_ready_probe_ms_ = millis();
+    ESP_LOGD(TAG, "Nothing heard from the module for a while, checking it with MID_GETSTATUS");
     this->send_command_(MID_GETSTATUS, {}, Fp002PendingCmd::GET_STATUS, 1000);
   }
 
@@ -633,6 +646,9 @@ const char *Fp002Component::result_name_(uint8_t result) {
 }
 
 void Fp002Component::handle_frame_() {
+  // Any valid frame means the module is alive.
+  this->missed_replies_ = 0;
+  this->last_frame_ms_ = millis();
   if (this->frame_msg_id_ == FP002_FRAME_REPLY) {
     if (this->data_buf_.size() < 2) {
       ESP_LOGW(TAG, "REPLY frame too short (%u bytes)", (unsigned) this->data_buf_.size());
@@ -665,6 +681,19 @@ void Fp002Component::mark_ready_() {
   this->last_command_done_ms_ = millis();
   this->ready_callback_.call();
   this->refresh_user_list(false);  // populate the registered-user list right away
+}
+
+void Fp002Component::mark_not_ready_() {
+  ESP_LOGW(TAG, "FP002 module stopped answering (%u commands without a reply) - marking it not ready",
+           MAX_MISSED_REPLIES);
+  this->ready_ = false;
+  this->missed_replies_ = 0;
+  this->last_ready_probe_ms_ = millis();
+#ifdef USE_BINARY_SENSOR
+  if (this->module_ready_binary_sensor_ != nullptr)
+    this->module_ready_binary_sensor_->publish_state(false);
+#endif
+  this->publish_event_("Module not responding");
 }
 
 void Fp002Component::handle_note_(uint8_t nid, const uint8_t *data, size_t len) {

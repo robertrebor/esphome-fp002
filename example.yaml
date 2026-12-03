@@ -130,7 +130,7 @@ fp002:
   registered_palm_user_count:
     name: "Registered Palm User Count"
   module_ready:
-    name: "Module Ready"               # true once the module answers over UART
+    name: "Module Ready"               # on while the module answers over UART
   enroll_status:
     name: "Enroll Status"              # e.g. "Step 3/5: face left", "Done: name (ID 5)"
   enroll_progress:
